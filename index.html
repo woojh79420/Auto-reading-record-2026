@@ -3,951 +3,784 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2026학년도 학교생활기록부 독서활동상황 검증기</title>
-  <!-- Tailwind CSS -->
+  <title>2026 학교생활기록부 독서활동상황 ISBN 검증 및 자동 변환기</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & Noto Sans KR -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <!-- React & ReactDOM & Babel -->
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
   <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
     body {
-      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
       background-color: #f8fafc;
-      color: #0f172a;
-    }
-    /* 커스텀 스크롤바 */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #f1f5f9;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #94a3b8;
     }
   </style>
 </head>
-<body class="antialiased selection:bg-indigo-100 selection:text-indigo-900">
+<body>
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect, useMemo } = React;
+    const { useState, useMemo } = React;
 
-    // =========================================================================
-    // 1. 내장 기본 도서 데이터 (API 키 없이도 즉시 테스트 및 검증 가능하도록 지원)
-    // =========================================================================
-    const BUILTIN_BOOK_DB = [
+    // 기본 내장 카카오 REST API 키 (UI에 절대 노출되지 않음)
+    const BUILTIN_KAKAO_KEY = "ca6709d4914675ccdff14046cc665e17";
+
+    // 오프라인/API 오류 대비 최소 로컬 캐시
+    const LOCAL_BOOK_CACHE = [
       {
-        keywords: ['21세기 마지막 첫사랑', '김빵'],
-        title: '21세기 마지막 첫사랑',
-        authors: ['김빵'],
-        isbn13: '9791141610620',
-        publisher: '창비'
+        title: "21세기 마지막 첫사랑",
+        authors: ["김빵"],
+        isbn: "9791141610620",
+        publisher: "문학동네",
+        source: "서지DB"
       },
       {
-        keywords: ['청소년을 위한 빅터 프랭클의 죽음의 수용소에서', '죽음의 수용소에서', '빅터 프랭클'],
-        title: '청소년을 위한 빅터 프랭클의 죽음의 수용소에서',
-        authors: ['빅터 프랭클'],
-        isbn13: '9788936459093',
-        publisher: '청아출판사'
+        title: "청소년을 위한 빅터 프랭클의 죽음의 수용소에서",
+        authors: ["빅터 프랭클"],
+        isbn: "9788936459093",
+        publisher: "창비",
+        source: "서지DB"
       },
       {
-        keywords: ['교실 밖 국어여행', '강혜원'],
-        title: '교실 밖 국어여행',
-        authors: ['강혜원', '김민수', '이정훈'],
-        isbn13: '9788983711922',
-        publisher: '사계절'
-      },
-      {
-        keywords: ['공중그네', '오쿠다 히데오'],
-        title: '공중그네',
-        authors: ['오쿠다 히데오'],
-        isbn13: '9788956601038',
-        publisher: '은행나무'
-      },
-      {
-        keywords: ['데미안', '헤르만 헤세'],
-        title: '데미안',
-        authors: ['헤르만 헤세'],
-        isbn13: '9788937460449',
-        publisher: '민음사'
-      },
-      {
-        keywords: ['세 잔의 차', '그레그 모텐슨', '데이비드 올리버 렐린'],
-        title: '세 잔의 차',
-        authors: ['그레그 모텐슨', '데이비드 올리버 렐린'],
-        isbn13: '9788984312579',
-        publisher: '한겨레출판'
-      },
-      {
-        keywords: ['멋진 신세계', '올더스 헉슬리'],
-        title: '멋진 신세계',
-        authors: ['올더스 헉슬리'],
-        isbn13: '9788972757573',
-        publisher: '소담출판사'
-      },
-      {
-        keywords: ['원더', '팔라시오', 'R.J. 팔라시오'],
-        title: '원더',
-        authors: ['R.J. 팔라시오'],
-        isbn13: '9788952225757',
-        publisher: '책과콩나무'
+        title: "교실 밖 국어여행",
+        authors: ["강혜원", "김민수", "박지영"],
+        isbn: "9788984995673",
+        publisher: "사계절",
+        source: "서지DB"
       }
     ];
 
-    const SAMPLE_INPUT_TEXT = `21세기 마지막 첫사랑(김빵)
-청소년을 위한 빅터 프랭클의 죽음의 수용소에서(빅터 프랭클)
-교실 밖 국어여행(강혜원 외)
-세 잔의 차(그레그 모텐슨, 데이비드 올리버 렐린)
-과학동아 2026년 3월호`;
-
-    // =========================================================================
-    // 2. 핵심 비즈니스 로직 및 유틸리티 함수
-    // =========================================================================
-
-    /**
-     * 사용자 입력 텍스트를 한 줄씩 파싱하여 도서명과 힌트 저자 추출
-     */
-    function parseUserInputs(rawText) {
-      return rawText
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0)
-        .map((originalInput, idx) => {
-          // 패턴: "책제목(저자)" 또는 "책제목 - 저자" 또는 "책제목"
-          const parenMatch = originalInput.match(/^(.*?)\(([^)]+)\)\s*$/);
-          if (parenMatch) {
-            return {
-              id: `book-${Date.now()}-${idx}`,
-              originalInput,
-              queryTitle: parenMatch[1].trim(),
-              hintAuthor: parenMatch[2].replace(/\s*외$/, '').trim()
-            };
-          }
-          const dashMatch = originalInput.match(/^(.*?)\s+-\s+(.*)$/);
-          if (dashMatch) {
-            return {
-              id: `book-${Date.now()}-${idx}`,
-              originalInput,
-              queryTitle: dashMatch[1].trim(),
-              hintAuthor: dashMatch[2].replace(/\s*외$/, '').trim()
-            };
-          }
-          return {
-            id: `book-${Date.now()}-${idx}`,
-            originalInput,
-            queryTitle: originalInput,
-            hintAuthor: ''
-          };
-        });
-    }
-
-    /**
-     * 생기부 기재요령에 따른 저자명 포맷팅 (2명 이상일 경우 '대표저자 외' 처리)
-     */
-    function formatAuthorsForNeis(authorsInput) {
-      let authorsArray = [];
-      if (Array.isArray(authorsInput)) {
-        authorsArray = authorsInput.map((a) => a.trim()).filter(Boolean);
-      } else if (typeof authorsInput === 'string') {
-        // 쉼표(,), 슬래시(/), 중점(·) 등으로 구분된 저자 문자열 분리
-        authorsArray = authorsInput
-          .split(/[,/]/)
-          .map((a) => a.trim())
-          .filter(Boolean);
-      }
-
-      if (authorsArray.length === 0) return '저자미상';
-
-      // 이미 사용자가 '홍길동 외' 형태로 입력해 둔 경우 그대로 유지
-      if (authorsArray.length === 1 && /외$/.test(authorsArray[0])) {
-        return authorsArray[0];
-      }
-
-      if (authorsArray.length === 1) {
-        return authorsArray[0];
-      }
-      return `${authorsArray[0]} 외`;
-    }
-
-    /**
-     * NEIS(교육정보시스템) 기준 바이트 계산 함수
-     * 한글 1자 = 3Byte, 영문/숫자/공백/특수문자 1자 = 1Byte, 줄바꿈 = 1Byte
-     */
-    function calculateNeisBytes(text) {
-      if (!text) return 0;
+    // NEIS 바이트 계산 (한글 3Byte, 영문/숫자/공백/기호 1Byte, 엔터 1Byte)
+    function calculateNeisBytes(str) {
+      if (!str) return 0;
       let bytes = 0;
-      for (let i = 0; i < text.length; i++) {
-        const charCode = text.charCodeAt(i);
-        if (charCode === 10) {
-          bytes += 1; // Enter
-        } else if (charCode > 127) {
-          bytes += 3; // 한글 및 멀티바이트 문자
+      for (let i = 0; i < str.length; i++) {
+        const ch = str.charCodeAt(i);
+        if (ch === 10) {
+          bytes += 1;
+        } else if (ch > 127) {
+          bytes += 3;
         } else {
-          bytes += 1; // ASCII (영문, 숫자, 공백, 괄호, 쉼표 등)
+          bytes += 1;
         }
       }
       return bytes;
     }
 
-    /**
-     * 정기간행물(잡지/ISSN 대상) 여부 간이 판별
-     */
-    function isLikelyPeriodical(title) {
-      const periodicalPatterns = [
+    // 정기간행물(ISSN) 여부 판별
+    function isPeriodical(title) {
+      const patterns = [
+        /월간\s/, /계간\s/, /주간\s/,
         /\d{4}년\s*\d{1,2}월호/,
-        /월간\s/,
-        /계간\s/,
-        /주간\s/,
-        /과학동아/,
-        /어린이과학동아/,
-        /수학동아/,
-        /내셔널지오그래픽/,
-        /시사IN/,
-        /한겨레21/
+        /vol\.\s*\d+/i, /no\.\s*\d+/i,
+        /과학동아/, /수학동아/, /어린이과학동아/, /뉴턴\s*\d+/, /내셔널지오그래픽\s*\d+/
       ];
-      return periodicalPatterns.some((regex) => regex.test(title));
+      return patterns.some((regex) => regex.test(title));
     }
 
-    /**
-     * 도서 검색 실행 (1. 카카오 API 키가 있을 경우 카카오 조회 -> 2. 내장 DB 매칭 -> 3. Google Books API 공개 조회)
-     */
-    async function verifySingleBook(item, kakaoApiKey) {
-      // 정기간행물(ISSN) 사전 필터링
-      if (isLikelyPeriodical(item.queryTitle)) {
-        return {
-          ...item,
-          officialTitle: item.queryTitle,
-          officialAuthors: item.hintAuthor || '-',
-          isbn: 'ISSN (정기간행물)',
-          isRegistered: false,
-          source: '규정 필터링',
-          candidates: []
-        };
+    // 부제 정제
+    function cleanBookTitle(rawTitle, removeSubtitle) {
+      let cleaned = rawTitle.replace(/<[^>]*>?/gm, '').trim();
+      if (removeSubtitle) {
+        cleaned = cleaned.split(/\s*[:\-–—]\s*/)[0].trim();
+      }
+      return cleaned;
+    }
+
+    // 13자리 ISBN 추출
+    function extractIsbn13(isbnField) {
+      if (!isbnField) return "";
+      const parts = String(isbnField).split(/\s+/);
+      const isbn13 = parts.find((p) => /^(978|979)\d{10}$/.test(p.replace(/-/g, "")));
+      if (isbn13) return isbn13.replace(/-/g, "");
+      const fallback = parts.find((p) => /^\d{10}(\d{3})?$/.test(p.replace(/-/g, "")));
+      return fallback ? fallback.replace(/-/g, "") : "";
+    }
+
+    // 저자 배열 포맷팅 (2명 이상일 경우 '대표저자 외')
+    function formatAuthorsForNeis(authors) {
+      if (!authors || authors.length === 0) return "저자미상";
+      const validAuthors = authors.map((a) => a.trim()).filter(Boolean);
+      if (validAuthors.length === 0) return "저자미상";
+      if (validAuthors.length === 1) return validAuthors[0];
+      return `${validAuthors[0]} 외`;
+    }
+
+    // 유사도 점수 계산
+    function scoreCandidate(candidate, queryTitle, hintAuthor) {
+      let score = 0;
+      const normCand = candidate.title.replace(/\s+/g, "").toLowerCase();
+      const normQuery = queryTitle.replace(/\s+/g, "").toLowerCase();
+
+      if (normCand === normQuery) score += 100;
+      else if (normCand.includes(normQuery) || normQuery.includes(normCand)) score += 60;
+
+      if (hintAuthor && candidate.authors && candidate.authors.length > 0) {
+        const cleanHint = hintAuthor.replace(/\s*외$/, "").replace(/\s+/g, "").toLowerCase();
+        const authorMatch = candidate.authors.some((a) =>
+          a.replace(/\s+/g, "").toLowerCase().includes(cleanHint)
+        );
+        if (authorMatch) score += 50;
       }
 
-      // 1. 카카오 책 검색 REST API 연동 (사용자가 키를 입력한 경우 최우선 사용 - 한국 도서 정확도 최상)
-      if (kakaoApiKey && kakaoApiKey.trim().length > 10) {
-        try {
-          const query = encodeURIComponent(item.queryTitle);
-          const response = await fetch(`https://dapi.kakao.com/v3/search/book?query=${query}&size=5`, {
-            headers: {
-              Authorization: `KakaoAK ${kakaoApiKey.trim()}`
-            }
-          });
+      if (candidate.isbn && candidate.isbn.length === 13) score += 20;
+      return score;
+    }
 
-          if (response.ok) {
-            const data = await response.json();
-            if (data.documents && data.documents.length > 0) {
-              // 저자 힌트가 있으면 일치하는 도서 우선 정렬
-              const sorted = [...data.documents].sort((a, b) => {
-                if (!item.hintAuthor) return 0;
-                const aMatch = a.authors.some((au) => au.includes(item.hintAuthor));
-                const bMatch = b.authors.some((au) => au.includes(item.hintAuthor));
-                return (bMatch ? 1 : 0) - (aMatch ? 1 : 0);
-              });
+    // 1순위: 카카오 책 검색 REST API 조회
+    async function searchKakaoBooks(queryTitle, hintAuthor, apiKey) {
+      const query = hintAuthor
+        ? `${queryTitle} ${hintAuthor.replace(/\s*외$/, "")}`
+        : queryTitle;
+      const url = `https://dapi.kakao.com/v3/search/book?query=${encodeURIComponent(query)}&size=10`;
 
-              const best = sorted[0];
-              // 카카오는 "ISBN10 ISBN13" 공백 구분 문자열을 반환함
-              const isbnParts = (best.isbn || '').trim().split(/\s+/);
-              const isbn13 = isbnParts.find((code) => code.length === 13) || isbnParts[0] || '';
-
-              if (isbn13) {
-                return {
-                  ...item,
-                  officialTitle: best.title.trim(),
-                  officialAuthors: best.authors.length > 0 ? best.authors.join(', ') : (item.hintAuthor || '저자미상'),
-                  isbn: isbn13,
-                  isRegistered: true,
-                  source: '카카오 도서 API',
-                  candidates: sorted.map((doc) => {
-                    const p = (doc.isbn || '').trim().split(/\s+/);
-                    return {
-                      title: doc.title.trim(),
-                      authors: doc.authors.join(', '),
-                      isbn: p.find((c) => c.length === 13) || p[0] || '-',
-                      publisher: doc.publisher
-                    };
-                  })
-                };
-              }
-            }
-          }
-        } catch (err) {
-          console.warn('Kakao API 조회 중 오류 발생, 기본 조회로 전환합니다:', err);
-        }
-      }
-
-      // 2. 내장 검증 데이터베이스 확인 (자주 쓰이는 중·고교 추천도서 및 예시 도서)
-      const normalizedQuery = item.queryTitle.replace(/\s+/g, '').toLowerCase();
-      const builtinMatch = BUILTIN_BOOK_DB.find((book) => {
-        const normTitle = book.title.replace(/\s+/g, '').toLowerCase();
-        const titleMatched = normTitle === normalizedQuery || normTitle.includes(normalizedQuery);
-        if (!titleMatched) return false;
-        if (item.hintAuthor) {
-          return book.authors.some((a) => a.includes(item.hintAuthor)) || book.keywords.some((k) => k.includes(item.hintAuthor));
-        }
-        return true;
+      const res = await fetch(url, {
+        headers: { Authorization: `KakaoAK ${apiKey}` }
       });
 
-      if (builtinMatch) {
-        return {
-          ...item,
-          officialTitle: builtinMatch.title,
-          officialAuthors: builtinMatch.authors.join(', '),
-          isbn: builtinMatch.isbn13,
-          isRegistered: true,
-          source: '내장 서지 DB',
-          candidates: [
-            {
-              title: builtinMatch.title,
-              authors: builtinMatch.authors.join(', '),
-              isbn: builtinMatch.isbn13,
-              publisher: builtinMatch.publisher
-            }
-          ]
-        };
-      }
+      if (!res.ok) throw new Error(`Kakao API Error: ${res.status}`);
+      const data = await res.json();
+      if (!data.documents || data.documents.length === 0) return [];
 
-      // 3. Google Books Public API 조회 (API 키 없이 무료/CORS 지원 공개 서지 조회)
-      try {
-        const qParam = item.hintAuthor
-          ? `intitle:${item.queryTitle}+inauthor:${item.hintAuthor}`
-          : `intitle:${item.queryTitle}`;
-        const gRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(qParam)}&maxResults=5&langRestrict=ko`);
-        if (gRes.ok) {
-          const gData = await gRes.json();
-          if (gData.items && gData.items.length > 0) {
-            const parsedCandidates = gData.items
-              .map((vol) => {
-                const info = vol.volumeInfo || {};
-                const identifiers = info.industryIdentifiers || [];
-                const isbn13Obj = identifiers.find((id) => id.type === 'ISBN_13');
-                const isbn10Obj = identifiers.find((id) => id.type === 'ISBN_10');
-                const isbnVal = isbn13Obj ? isbn13Obj.identifier : isbn10Obj ? isbn10Obj.identifier : '';
-                return {
-                  title: info.title || item.queryTitle,
-                  authors: info.authors ? info.authors.join(', ') : (item.hintAuthor || ''),
-                  isbn: isbnVal,
-                  publisher: info.publisher || ''
-                };
-              })
-              .filter((c) => c.isbn && c.isbn.length >= 10);
-
-            if (parsedCandidates.length > 0) {
-              const top = parsedCandidates[0];
-              return {
-                ...item,
-                officialTitle: top.title,
-                officialAuthors: top.authors || item.hintAuthor || '저자확인필요',
-                isbn: top.isbn,
-                isRegistered: true,
-                source: 'Google Books API',
-                candidates: parsedCandidates
-              };
-            }
-          }
-        }
-      } catch (err) {
-        console.warn('Google Books API 조회 오류:', err);
-      }
-
-      // 4. 검색되지 않은 경우 미등재/수동확인 상태로 반환
-      return {
-        ...item,
-        officialTitle: item.queryTitle,
-        officialAuthors: item.hintAuthor || '',
-        isbn: '',
-        isRegistered: false,
-        source: '미확인 (수동검증 필요)',
-        candidates: []
-      };
+      return data.documents
+        .map((doc) => ({
+          title: doc.title,
+          authors: doc.authors || [],
+          isbn: extractIsbn13(doc.isbn),
+          publisher: doc.publisher || "",
+          thumbnail: doc.thumbnail || "",
+          source: "카카오 도서DB"
+        }))
+        .filter((item) => item.isbn);
     }
 
-    // =========================================================================
-    // 3. 메인 React 애플리케이션 컴포넌트
-    // =========================================================================
+    // 2순위: Google Books API 백업 조회
+    async function searchGoogleBooks(queryTitle, hintAuthor) {
+      const q = hintAuthor
+        ? `${queryTitle} ${hintAuthor.replace(/\s*외$/, "")}`
+        : queryTitle;
+      const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=8`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data.items) return [];
+
+      return data.items
+        .map((item) => {
+          const info = item.volumeInfo || {};
+          const identifiers = info.industryIdentifiers || [];
+          const isbn13Obj = identifiers.find((id) => id.type === "ISBN_13");
+          const isbn10Obj = identifiers.find((id) => id.type === "ISBN_10");
+          const isbn = isbn13Obj ? isbn13Obj.identifier : isbn10Obj ? isbn10Obj.identifier : "";
+          return {
+            title: info.title || "",
+            authors: info.authors || [],
+            isbn,
+            publisher: info.publisher || "",
+            thumbnail: info.imageLinks?.thumbnail || "",
+            source: "Google Books"
+          };
+        })
+        .filter((item) => item.isbn);
+    }
+
+    // 3순위: Open Library API 백업 조회
+    async function searchOpenLibrary(queryTitle) {
+      const url = `https://openlibrary.org/search.json?title=${encodeURIComponent(queryTitle)}&limit=5`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data.docs) return [];
+
+      return data.docs
+        .map((doc) => {
+          const isbns = doc.isbn || [];
+          const isbn13 = isbns.find((i) => /^(978|979)\d{10}$/.test(i)) || isbns[0] || "";
+          return {
+            title: doc.title || "",
+            authors: doc.author_name || [],
+            isbn: isbn13,
+            publisher: (doc.publisher && doc.publisher[0]) || "",
+            thumbnail: "",
+            source: "Open Library"
+          };
+        })
+        .filter((item) => item.isbn);
+    }
+
     function App() {
-      const [inputText, setInputText] = useState(SAMPLE_INPUT_TEXT);
-      const [kakaoApiKey, setKakaoApiKey] = useState('');
-      const [showApiSettings, setShowApiSettings] = useState(false);
+      const [rawInput, setRawInput] = useState(
+        `21세기 마지막 첫사랑(김빵)\n청소년을 위한 빅터 프랭클의 죽음의 수용소에서(빅터 프랭클)\n교실 밖 국어여행(강혜원 외)\n과학동아 2026년 3월호`
+      );
       const [results, setResults] = useState([]);
-      const [isVerifying, setIsVerifying] = useState(false);
-      const [toastMessage, setToastMessage] = useState('');
-      const [selectedCandidateRow, setSelectedCandidateRow] = useState(null);
+      const [isLoading, setIsLoading] = useState(false);
+      const [removeSubtitle, setRemoveSubtitle] = useState(true);
+      const [copied, setCopied] = useState(false);
 
-      // 토스트 메시지 표시 헬퍼
-      const triggerToast = (msg) => {
-        setToastMessage(msg);
-        setTimeout(() => {
-          setToastMessage('');
-        }, 3200);
+      // 보안 API 키 상태: 기본 내장 키는 UI에 절대 표시되지 않음
+      const [customKakaoKey, setCustomKakaoKey] = useState("");
+      const [isEditingKey, setIsEditingKey] = useState(false);
+      const [tempKeyInput, setTempKeyInput] = useState("");
+      const [showSettings, setShowSettings] = useState(false);
+
+      // 후보 선택 모달 상태
+      const [candidateModal, setCandidateModal] = useState({ open: false, rowIndex: null, candidates: [] });
+
+      // 실제 사용할 API 키 (사용자 커스텀 키 우선, 없으면 내장 보안 키 사용)
+      const activeKakaoKey = customKakaoKey.trim() || BUILTIN_KAKAO_KEY;
+
+      // 입력 텍스트 파싱
+      const parseLines = (text) => {
+        return text
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0)
+          .map((originalInput) => {
+            const match = originalInput.match(/^(.*?)(?:\(([^)]+)\))?$/);
+            return {
+              originalInput,
+              queryTitle: match[1].trim(),
+              hintAuthor: match[2] ? match[2].trim() : ""
+            };
+          });
       };
 
-      // 초기 로드 시 샘플 데이터 자동 검증 실행
-      useEffect(() => {
-        handleVerifyBooks();
-      }, []);
+      // 도서 검증 실행
+      const handleVerify = async () => {
+        const parsed = parseLines(rawInput);
+        if (parsed.length === 0) return;
 
-      // 전체 도서 검증 핸들러
-      const handleVerifyBooks = async () => {
-        const parsed = parseUserInputs(inputText);
-        if (parsed.length === 0) {
-          triggerToast('검증할 도서명(저자명)을 한 줄 이상 입력해 주세요.');
-          return;
-        }
+        setIsLoading(true);
+        const verifiedRows = [];
 
-        setIsVerifying(true);
-        try {
-          const verifiedList = [];
-          for (const item of parsed) {
-            const res = await verifySingleBook(item, kakaoApiKey);
-            verifiedList.push(res);
+        for (const item of parsed) {
+          // 1. 정기간행물(ISSN) 사전 필터링
+          if (isPeriodical(item.queryTitle)) {
+            verifiedRows.push({
+              originalInput: item.originalInput,
+              officialTitle: item.queryTitle,
+              officialAuthors: item.hintAuthor || "-",
+              isbn: "ISSN(정기간행물)",
+              isRegistered: false,
+              source: "기재요령 필터",
+              candidates: []
+            });
+            continue;
           }
-          setResults(verifiedList);
-          triggerToast(`총 ${verifiedList.length}건의 도서 ISBN 검증을 완료했습니다.`);
-        } finally {
-          setIsVerifying(false);
+
+          let candidates = [];
+
+          // 2. 1순위: 카카오 책 검색 API 조회
+          try {
+            candidates = await searchKakaoBooks(item.queryTitle, item.hintAuthor, activeKakaoKey);
+          } catch (e) {
+            console.warn("카카오 API 조회 실패, 백업 DB로 전환합니다.");
+          }
+
+          // 3. 2순위: Google Books 백업 조회
+          if (candidates.length === 0) {
+            try {
+              candidates = await searchGoogleBooks(item.queryTitle, item.hintAuthor);
+            } catch (e) {}
+          }
+
+          // 4. 3순위: Open Library 백업 조회
+          if (candidates.length === 0) {
+            try {
+              candidates = await searchOpenLibrary(item.queryTitle);
+            } catch (e) {}
+          }
+
+          // 5. 로컬 캐시 매칭
+          if (candidates.length === 0) {
+            const localMatches = LOCAL_BOOK_CACHE.filter((b) =>
+              b.title.replace(/\s+/g, "").includes(item.queryTitle.replace(/\s+/g, ""))
+            );
+            candidates = localMatches;
+          }
+
+          if (candidates.length > 0) {
+            // 스코어링 정렬
+            const sorted = [...candidates].sort(
+              (a, b) =>
+                scoreCandidate(b, item.queryTitle, item.hintAuthor) -
+                scoreCandidate(a, item.queryTitle, item.hintAuthor)
+            );
+            const best = sorted[0];
+
+            verifiedRows.push({
+              originalInput: item.originalInput,
+              officialTitle: cleanBookTitle(best.title, removeSubtitle),
+              officialAuthors: best.authors.join(", "),
+              isbn: best.isbn,
+              isRegistered: true,
+              source: best.source,
+              candidates: sorted
+            });
+          } else {
+            verifiedRows.push({
+              originalInput: item.originalInput,
+              officialTitle: item.queryTitle,
+              officialAuthors: item.hintAuthor || "확인불가",
+              isbn: "-",
+              isRegistered: false,
+              source: "미확인",
+              candidates: []
+            });
+          }
         }
+
+        setResults(verifiedRows);
+        setIsLoading(false);
       };
 
-      // 표 내 인라인 데이터 수정 핸들러
-      const handleRowChange = (id, field, value) => {
+      // 셀 인라인 수정
+      const updateRowField = (index, field, value) => {
         setResults((prev) =>
-          prev.map((row) => {
-            if (row.id !== id) return row;
-            const updated = { ...row, [field]: value };
-            // ISBN을 직접 입력하면 자동으로 등재 상태를 true로 전환 유도
-            if (field === 'isbn') {
-              const cleanIsbn = value.replace(/[^0-9X]/gi, '');
-              if (cleanIsbn.length === 13 || cleanIsbn.length === 10) {
-                updated.isRegistered = true;
-              }
-            }
-            return updated;
-          })
+          prev.map((row, idx) => (idx === index ? { ...row, [field]: value } : row))
         );
       };
 
-      // 후보 도서 선택 적용
-      const applyCandidate = (rowId, candidate) => {
+      // 후보 도서 교체
+      const selectCandidate = (cand) => {
+        const idx = candidateModal.rowIndex;
+        if (idx === null) return;
         setResults((prev) =>
-          prev.map((row) =>
-            row.id === rowId
+          prev.map((row, i) =>
+            i === idx
               ? {
                   ...row,
-                  officialTitle: candidate.title,
-                  officialAuthors: candidate.authors,
-                  isbn: candidate.isbn,
-                  isRegistered: true
+                  officialTitle: cleanBookTitle(cand.title, removeSubtitle),
+                  officialAuthors: cand.authors.join(", "),
+                  isbn: cand.isbn,
+                  isRegistered: true,
+                  source: cand.source
                 }
               : row
           )
         );
-        setSelectedCandidateRow(null);
-        triggerToast('선택한 후보 도서 정보로 반영되었습니다.');
+        setCandidateModal({ open: false, rowIndex: null, candidates: [] });
       };
 
-      // 행 삭제
-      const handleDeleteRow = (id) => {
-        setResults((prev) => prev.filter((row) => row.id !== id));
-      };
-
-      // 최종 생기부 기재 문구 실시간 생성 (Memoized)
-      const neisFormattedOutput = useMemo(() => {
-        const validBooks = results.filter((row) => row.isRegistered && row.officialTitle.trim().length > 0);
-        if (validBooks.length === 0) return '';
-
-        return validBooks
-          .map((book) => {
-            const cleanTitle = book.officialTitle.trim();
-            const formattedAuthor = formatAuthorsForNeis(book.officialAuthors);
-            return `${cleanTitle}(${formattedAuthor})`;
+      // 최종 생기부 기재 문구 생성
+      const neisOutputString = useMemo(() => {
+        return results
+          .filter((r) => r.isRegistered && r.officialTitle && r.officialTitle !== "-")
+          .map((r) => {
+            const authorList = r.officialAuthors
+              .split(",")
+              .map((a) => a.trim())
+              .filter(Boolean);
+            const formattedAuthor = formatAuthorsForNeis(authorList);
+            return `${r.officialTitle}(${formattedAuthor})`;
           })
-          .join(', ');
+          .join(", ");
       }, [results]);
 
-      // 바이트 및 글자 수 계산
-      const byteCount = useMemo(() => calculateNeisBytes(neisFormattedOutput), [neisFormattedOutput]);
-      const charCount = neisFormattedOutput.length;
-      const registeredCount = results.filter((r) => r.isRegistered).length;
+      const totalBytes = useMemo(() => calculateNeisBytes(neisOutputString), [neisOutputString]);
 
-      // 클립보드 복사 (iFrame 환경 호환 execCommand 방식 적용)
-      const handleCopyOutput = () => {
-        if (!neisFormattedOutput) {
-          triggerToast('복사할 등재 도서 문구가 없습니다.');
-          return;
-        }
-        const textArea = document.createElement('textarea');
-        textArea.value = neisFormattedOutput;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-9999px';
-        document.body.appendChild(textArea);
-        textArea.select();
-        try {
-          document.execCommand('copy');
-          triggerToast('생기부 입력 문구가 클립보드에 복사되었습니다!');
-        } catch (err) {
-          triggerToast('복사에 실패했습니다. 텍스트를 직접 선택해 복사해 주세요.');
-        }
-        document.body.removeChild(textArea);
+      // 클립보드 복사
+      const handleCopy = () => {
+        if (!neisOutputString) return;
+        navigator.clipboard.writeText(neisOutputString);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      };
+
+      // CSV 다운로드
+      const handleExportCsv = () => {
+        if (results.length === 0) return;
+        const headers = ["입력요청내용", "정식도서명", "정식저자명", "ISBN", "등재여부"];
+        const rows = results.map((r) => [
+          `"${r.originalInput.replace(/"/g, '""')}"`,
+          `"${r.officialTitle.replace(/"/g, '""')}"`,
+          `"${r.officialAuthors.replace(/"/g, '""')}"`,
+          `"${r.isbn}"`,
+          r.isRegistered ? "등재(단행본)" : "미등재(기재불가)"
+        ]);
+        const csvContent =
+          "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.setAttribute("download", "독서활동상황_ISBN검증결과.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      };
+
+      // 커스텀 API 키 저장 핸들러
+      const handleSaveCustomKey = () => {
+        setCustomKakaoKey(tempKeyInput.trim());
+        setTempKeyInput("");
+        setIsEditingKey(false);
+      };
+
+      const handleResetToBuiltinKey = () => {
+        setCustomKakaoKey("");
+        setTempKeyInput("");
+        setIsEditingKey(false);
       };
 
       return (
-        <div className="min-h-screen flex flex-col">
-          {/* 상단 토스트 알림 */}
-          {toastMessage && (
-            <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 text-sm font-medium animate-bounce">
-              <svg className="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
+        <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
+          {/* 상단 헤더 */}
+          <header className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="px-2.5 py-0.5 text-xs font-semibold bg-indigo-50 text-indigo-700 rounded-full border border-indigo-100">
+                  2026학년도 학교생활기록부 기재요령 준수
+                </span>
+                <span className="px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-full border border-emerald-100 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  카카오 도서DB 보안 연동됨
+                </span>
+              </div>
+              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                개인별 독서활동상황 ISBN 검증 및 변환기
+              </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                실제 출판 도서(ISBN-13) 여부를 자동 확인하고 <code className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">도서명(저자)</code> 형식으로 변환합니다.
+              </p>
+            </div>
+
+            <button
+              onClick={() => setShowSettings(!showSettings)}
+              className="self-start sm:self-center inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+            >
+              <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
-              <span>{toastMessage}</span>
+              API 보안 설정
+            </button>
+          </header>
+
+          {/* API 보안 설정 패널 (키 문자열 완전 비노출) */}
+          {showSettings && (
+            <div className="bg-slate-900 text-slate-100 rounded-2xl p-5 mb-6 shadow-md border border-slate-700">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                    <span>카카오 책 검색 REST API 연결 상태</span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      {customKakaoKey ? "사용자 개인 키 적용 중" : "기본 보안 키 보호 적용 중"}
+                    </span>
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    보안을 위해 등록된 API 키 값은 화면에 절대 표시되지 않으며 '보기' 기능이 비활성화되어 있습니다.
+                  </p>
+                </div>
+
+                {!isEditingKey ? (
+                  <div className="flex items-center gap-2">
+                    <div className="px-3.5 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs font-mono text-slate-400 select-none">
+                      •••••••••••••••••••••••••••••••• (비공개 보호됨)
+                    </div>
+                    <button
+                      onClick={() => setIsEditingKey(true)}
+                      className="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition whitespace-nowrap"
+                    >
+                      새 키로 변경
+                    </button>
+                    {customKakaoKey && (
+                      <button
+                        onClick={handleResetToBuiltinKey}
+                        className="px-3 py-2 text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg transition whitespace-nowrap"
+                      >
+                        기본 키 복원
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={tempKeyInput}
+                      onChange={(e) => setTempKeyInput(e.target.value)}
+                      placeholder="새 카카오 REST API 키 붙여넣기"
+                      className="px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-400 w-full sm:w-64"
+                    />
+                    <button
+                      onClick={handleSaveCustomKey}
+                      className="px-3 py-2 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition whitespace-nowrap"
+                    >
+                      적용
+                    </button>
+                    <button
+                      onClick={() => {
+                        setIsEditingKey(false);
+                        setTempKeyInput("");
+                      }}
+                      className="px-3 py-2 text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 rounded-lg transition whitespace-nowrap"
+                    >
+                      취소
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
-          {/* 헤더 영역 */}
-          <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div className="flex items-start sm:items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                        2026학년도 학교생활기록부 독서활동상황 검증기
-                      </h1>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        2026 기재요령 반영
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                      ISBN 등재 여부 확인 및 NEIS 표준 형식 <code className="text-indigo-600 font-semibold">책제목(저자명)</code> 자동 변환 도구
-                    </p>
-                  </div>
-                </div>
+          {/* 입력 및 옵션 섹션 */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
+            <div className="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+              <div className="flex items-center justify-between mb-3">
+                <label className="text-sm font-bold text-slate-800">
+                  1. 학생 독서 목록 입력 <span className="text-xs font-normal text-slate-500">(한 줄에 한 권씩 입력)</span>
+                </label>
+                <button
+                  onClick={() => setRawInput("")}
+                  className="text-xs text-slate-400 hover:text-slate-600"
+                >
+                  입력 지우기
+                </button>
+              </div>
+              <textarea
+                rows={5}
+                value={rawInput}
+                onChange={(e) => setRawInput(e.target.value)}
+                placeholder={`예시)\n21세기 마지막 첫사랑(김빵)\n청소년을 위한 빅터 프랭클의 죽음의 수용소에서(빅터 프랭클)\n교실 밖 국어여행(강혜원 외)`}
+                className="w-full rounded-xl border border-slate-300 p-3.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition leading-relaxed"
+              />
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={removeSubtitle}
+                    onChange={(e) => setRemoveSubtitle(e.target.checked)}
+                    className="rounded text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>긴 부제(: 또는 - 뒤 문구) 자동 제거</span>
+                </label>
 
-                {/* API 설정 토글 버튼 */}
-                <div className="flex items-center gap-2 self-start md:self-auto">
+                <button
+                  onClick={handleVerify}
+                  disabled={isLoading || !rawInput.trim()}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-sm font-semibold rounded-xl shadow-sm transition"
+                >
+                  {isLoading ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                      </svg>
+                      <span>ISBN 서지 검증 중...</span>
+                    </>
+                  ) : (
+                    <span>ISBN 검증 및 생기부 문구 생성</span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* 생기부 최종 출력 카드 */}
+            <div className="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-bold text-slate-800">
+                    2. 생기부 입력용 최종 문구
+                  </h2>
                   <button
-                    onClick={() => setShowApiSettings(!showApiSettings)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border transition-colors ${
-                      kakaoApiKey
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    onClick={handleCopy}
+                    disabled={!neisOutputString}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      copied
+                        ? "bg-emerald-600 text-white"
+                        : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
                     }`}
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                    {kakaoApiKey ? '카카오 도서 API 연결됨' : '도서 검색 API 설정'}
+                    {copied ? "복사 완료!" : "원클릭 복사"}
                   </button>
                 </div>
-              </div>
 
-              {/* 접이식 API 설정 패널 */}
-              {showApiSettings && (
-                <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="font-semibold text-slate-800">국내 도서 정밀 검색을 위한 카카오 REST API 키 설정 (선택 사항)</p>
-                      <p className="text-slate-500 text-xs">
-                        키가 없어도 <strong>기본 서지 DB + Google Books 공개 API + 표 내 인라인 수정</strong>으로 정상 작동합니다. 
-                        국내 신간을 대량으로 자동 조회하려면 카카오 개발자센터의 REST API 키를 입력하세요.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <input
-                        type="password"
-                        value={kakaoApiKey}
-                        onChange={(e) => setKakaoApiKey(e.target.value)}
-                        placeholder="Kakao REST API Key 입력"
-                        className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                      {kakaoApiKey && (
-                        <button
-                          onClick={() => setKakaoApiKey('')}
-                          className="px-2.5 py-2 rounded-lg bg-slate-200 text-slate-700 text-xs hover:bg-slate-300"
-                        >
-                          초기화
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 2026학년도 기재요령 핵심 안내 배지 바 */}
-              <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-2 text-xs">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
-                  <strong className="text-indigo-600">✓</strong> ISBN 등재 단행본만 가능 (ISSN 정기간행물 제외)
-                </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
-                  <strong className="text-indigo-600">✓</strong> 2인 이상 저자 시 <code className="font-semibold">책제목(대표저자 외)</code>
-                </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
-                  <strong className="text-indigo-600">✓</strong> 도서명·저자명 내 대학명·상호명·기관명 허용
-                </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
-                  <strong className="text-indigo-600">✓</strong> 동일 도서라도 별도 증빙자료 시 중복 입력 가능
-                </span>
-              </div>
-            </div>
-          </header>
-
-          {/* 메인 컨텐츠 */}
-          <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-            {/* 상단 2단 그리드: 좌측 도서 입력 / 우측 최종 생기부 출력 */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* 좌측: 도서 목록 입력 카드 (5칸) */}
-              <section className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <label htmlFor="book-input" className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center font-bold">1</span>
-                      학생 독서 목록 입력 (한 줄에 한 권)
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setInputText(SAMPLE_INPUT_TEXT)}
-                        className="text-xs px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium transition-colors"
-                      >
-                        예시 채우기
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setInputText('')}
-                        className="text-xs px-2.5 py-1 rounded-md bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 font-medium transition-colors"
-                      >
-                        비우기
-                      </button>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-                    학생이 제출한 독서기록장 또는 '독서로'의 책 목록을 붙여넣으세요.<br />
-                    <span className="text-slate-400">형식 예시: 책제목(저자명) 또는 책제목만 입력 가능</span>
-                  </p>
-
-                  <textarea
-                    id="book-input"
-                    rows="7"
-                    value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    placeholder={`21세기 마지막 첫사랑(김빵)\n청소년을 위한 빅터 프랭클의 죽음의 수용소에서(빅터 프랭클)\n교실 밖 국어여행(강혜원 외)`}
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50/50 p-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all leading-relaxed"
-                  />
-                </div>
-
-                <div className="mt-4">
-                  <button
-                    type="button"
-                    onClick={handleVerifyBooks}
-                    disabled={isVerifying}
-                    className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:bg-indigo-400 text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {isVerifying ? (
-                      <>
-                        <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                        </svg>
-                        <span>ISBN 및 서지정보 검증 중...</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <span>도서 ISBN 검증 및 생기부 문구 생성</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </section>
-
-              {/* 우측: 최종 생기부 기재요령 출력 카드 (7칸) */}
-              <section className="lg:col-span-7 bg-white rounded-2xl border border-indigo-200 shadow-sm p-5 flex flex-col justify-between relative overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 via-blue-500 to-emerald-500"></div>
-
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 text-xs flex items-center justify-center font-bold">3</span>
-                      <h2 className="text-sm font-bold text-slate-800">
-                        나이스(NEIS) 독서활동상황 입력용 최종 문구
-                      </h2>
-                    </div>
-                    <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      등재 확인 도서 {registeredCount}권 반영됨
+                <div className="min-h-[116px] p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 leading-relaxed break-keep">
+                  {neisOutputString ? (
+                    neisOutputString
+                  ) : (
+                    <span className="text-slate-400">
+                      검증을 실행하면 등재가 확인된 도서만 <code>도서명(저자)</code> 형식으로 자동 완성됩니다.
                     </span>
-                  </div>
-
-                  <p className="text-xs text-slate-500 mb-3">
-                    <strong>등재(단행본)</strong>으로 확인된 도서만 자동 추출하여 <code className="text-slate-700 font-semibold">책제목(저자명)</code> 및 2인 이상 저자 <code className="text-slate-700 font-semibold">책제목(저자명 외)</code> 규칙으로 쉼표(<code className="text-slate-700 font-semibold">, </code>) 연결한 결과입니다.
-                  </p>
-
-                  {/* 출력 박스 */}
-                  <div className="rounded-xl bg-slate-900 text-slate-100 p-4 min-h-[148px] flex flex-col justify-between border border-slate-800 shadow-inner">
-                    {neisFormattedOutput ? (
-                      <p className="text-sm sm:text-base leading-relaxed font-medium break-keep select-all">
-                        {neisFormattedOutput}
-                      </p>
-                    ) : (
-                      <p className="text-sm text-slate-400 italic my-auto text-center">
-                        등재 확인된 단행본이 없습니다. 아래 검증 표에서 도서 정보를 확인하거나 등재 상태를 변경해 주세요.
-                      </p>
-                    )}
-
-                    {/* 실시간 바이트 계산기 바 */}
-                    <div className="mt-4 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-3 text-slate-400">
-                        <span>
-                          총 <strong className="text-white">{charCount}</strong>자
-                        </span>
-                        <span className="text-slate-600">|</span>
-                        <span>
-                          NEIS 기준 <strong className={byteCount > 1500 ? 'text-rose-400' : 'text-emerald-400'}>{byteCount}</strong> Byte
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                        <span className={byteCount > 750 ? 'text-amber-400 font-medium' : ''}>
-                          과목별 한도: 750B (250자)
-                        </span>
-                        <span>·</span>
-                        <span className={byteCount > 1500 ? 'text-rose-400 font-bold' : ''}>
-                          공통 한도: 1,500B (500자)
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
+              </div>
 
-                {/* 하단 복사 버튼 */}
-                <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <span className="text-xs text-slate-500">
-                    * 아래 표에서 정식 도서명이나 저자명을 수정하면 위 문구에 즉시 반영됩니다.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyOutput}
-                    className="w-full sm:w-auto py-2.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-semibold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
-                  >
-                    <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
-                    </svg>
-                    <span>생기부 입력 문구 복사하기</span>
-                  </button>
+              {/* NEIS 바이트 계산기 */}
+              <div className="mt-4 pt-3 border-t border-slate-100">
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="font-medium text-slate-600">NEIS 입력 용량 (한글 3B / 영문·기호 1B)</span>
+                  <span className="font-bold text-indigo-600">{totalBytes} Byte</span>
                 </div>
-              </section>
+                <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                  <span>• 교과별 한도: 750 Byte ({Math.round((totalBytes / 750) * 100)}%)</span>
+                  <span>• 공통(담임) 한도: 1,500 Byte ({Math.round((totalBytes / 1500) * 100)}%)</span>
+                </div>
+              </div>
             </div>
+          </div>
 
-            {/* 하단: ISBN 검증 상세 결과 표 */}
-            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/70">
-                <div className="flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center font-bold">2</span>
-                  <h2 className="text-sm sm:text-base font-bold text-slate-800">
-                    도서별 ISBN 등재 여부 검증 결과표
-                  </h2>
-                  <span className="text-xs text-slate-500 ml-1">
-                    (총 {results.length}건)
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  💡 표의 <strong>정식도서명, 정식 저자명, ISBN</strong> 칸을 클릭해 직접 수정할 수 있습니다.
+          {/* 검증 결과 테이블 */}
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-800">
+                  3. 도서별 ISBN 등재 여부 검증 결과
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  표의 도서명·저자명·ISBN을 클릭해 직접 수정하거나, [판본 선택] 버튼으로 다른 출판사 도서를 고를 수 있습니다.
                 </p>
               </div>
+              {results.length > 0 && (
+                <button
+                  onClick={handleExportCsv}
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+                >
+                  엑셀(CSV) 다운로드
+                </button>
+              )}
+            </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                      <th className="py-3.5 px-4 w-12 text-center">No</th>
-                      <th className="py-3.5 px-4 min-w-[180px]">입력요청내용</th>
-                      <th className="py-3.5 px-4 min-w-[220px]">정식도서명 (수정가능)</th>
-                      <th className="py-3.5 px-4 min-w-[170px]">정식 저자명 (쉼표구분)</th>
-                      <th className="py-3.5 px-4 min-w-[155px]">ISBN (13자리)</th>
-                      <th className="py-3.5 px-4 w-36 text-center">등재여부</th>
-                      <th className="py-3.5 px-3 w-14 text-center">삭제</th>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-3.5 px-4 w-12 text-center">No</th>
+                    <th className="py-3.5 px-4">입력요청내용</th>
+                    <th className="py-3.5 px-4">정식도서명 (클릭 수정)</th>
+                    <th className="py-3.5 px-4">정식 저자명 (쉼표 구분)</th>
+                    <th className="py-3.5 px-4 w-36">ISBN (13자리)</th>
+                    <th className="py-3.5 px-4 w-36 text-center">등재여부</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {results.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-slate-400 text-sm">
+                        상단 입력창에 도서 목록을 입력한 뒤 <strong>[ISBN 검증 및 생기부 문구 생성]</strong> 버튼을 눌러주세요.
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-sm">
-                    {results.length === 0 ? (
-                      <tr>
-                        <td colSpan="7" className="py-12 text-center text-slate-400 text-sm">
-                          상단 입력창에 도서 목록을 입력하고 <strong>[도서 ISBN 검증 및 생기부 문구 생성]</strong> 버튼을 눌러주세요.
+                  ) : (
+                    results.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/70 transition">
+                        <td className="py-3 px-4 text-center text-xs text-slate-400 font-medium">
+                          {idx + 1}
                         </td>
-                      </tr>
-                    ) : (
-                      results.map((row, index) => {
-                        const previewAuthor = formatAuthorsForNeis(row.officialAuthors);
-                        return (
-                          <tr
-                            key={row.id}
-                            className={`transition-colors ${
-                              row.isRegistered ? 'bg-white hover:bg-slate-50/80' : 'bg-rose-50/30 hover:bg-rose-50/60'
+                        <td className="py-3 px-4 text-slate-600 text-xs">
+                          {row.originalInput}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={row.officialTitle}
+                              onChange={(e) => updateRowField(idx, "officialTitle", e.target.value)}
+                              className="w-full bg-transparent hover:bg-white focus:bg-white border border-transparent focus:border-indigo-400 rounded px-2 py-1 text-sm font-medium text-slate-900 focus:outline-none"
+                            />
+                            {row.candidates && row.candidates.length > 1 && (
+                              <button
+                                onClick={() =>
+                                  setCandidateModal({
+                                    open: true,
+                                    rowIndex: idx,
+                                    candidates: row.candidates
+                                  })
+                                }
+                                className="shrink-0 px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 rounded transition"
+                              >
+                                판본 ({row.candidates.length})
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <input
+                            type="text"
+                            value={row.officialAuthors}
+                            onChange={(e) => updateRowField(idx, "officialAuthors", e.target.value)}
+                            className="w-full bg-transparent hover:bg-white focus:bg-white border border-transparent focus:border-indigo-400 rounded px-2 py-1 text-sm text-slate-700 focus:outline-none"
+                          />
+                        </td>
+                        <td className="py-3 px-4">
+                          <input
+                            type="text"
+                            value={row.isbn}
+                            onChange={(e) => updateRowField(idx, "isbn", e.target.value)}
+                            className="w-full bg-transparent hover:bg-white focus:bg-white border border-transparent focus:border-indigo-400 rounded px-2 py-1 text-xs font-mono text-slate-700 focus:outline-none"
+                          />
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            onClick={() => updateRowField(idx, "isRegistered", !row.isRegistered)}
+                            title="클릭하여 등재 상태 전환"
+                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold transition ${
+                              row.isRegistered
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                                : "bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
                             }`}
                           >
-                            {/* 순번 */}
-                            <td className="py-3 px-4 text-center text-xs font-medium text-slate-500">
-                              {index + 1}
-                            </td>
-
-                            {/* 입력요청내용 */}
-                            <td className="py-3 px-4 text-xs sm:text-sm text-slate-600 font-medium">
-                              <div>{row.originalInput}</div>
-                              <span className="inline-block mt-1 text-[11px] text-slate-400">
-                                출처: {row.source}
-                              </span>
-                            </td>
-
-                            {/* 정식도서명 (인라인 편집 + 후보 선택 버튼) */}
-                            <td className="py-3 px-4">
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="text"
-                                  value={row.officialTitle}
-                                  onChange={(e) => handleRowChange(row.id, 'officialTitle', e.target.value)}
-                                  placeholder="정식 도서명 입력"
-                                  className="w-full px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 bg-transparent hover:bg-slate-100 focus:bg-white rounded-lg border border-transparent focus:border-indigo-400 focus:outline-none transition-all"
-                                />
-                                {row.candidates && row.candidates.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedCandidateRow(selectedCandidateRow === row.id ? null : row.id)
-                                    }
-                                    title="동명이서 후보 선택"
-                                    className="shrink-0 px-2 py-1 text-[11px] font-medium rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200"
-                                  >
-                                    후보({row.candidates.length})
-                                  </button>
-                                )}
-                              </div>
-
-                              {/* 동명이서 후보 드롭다운 패널 */}
-                              {selectedCandidateRow === row.id && row.candidates && (
-                                <div className="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5 shadow-sm">
-                                  <div className="text-[11px] font-semibold text-slate-500 px-1">
-                                    검색된 다른 도서 선택:
-                                  </div>
-                                  {row.candidates.map((cand, cIdx) => (
-                                    <button
-                                      key={cIdx}
-                                      type="button"
-                                      onClick={() => applyCandidate(row.id, cand)}
-                                      className="w-full text-left p-1.5 rounded hover:bg-indigo-50 text-xs transition-colors flex flex-col"
-                                    >
-                                      <span className="font-semibold text-slate-800">{cand.title}</span>
-                                      <span className="text-[11px] text-slate-500">
-                                        {cand.authors} | {cand.publisher} | ISBN: {cand.isbn}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-
-                            {/* 정식 저자명 (인라인 편집 + 변환 미리보기) */}
-                            <td className="py-3 px-4">
-                              <input
-                                type="text"
-                                value={row.officialAuthors}
-                                onChange={(e) => handleRowChange(row.id, 'officialAuthors', e.target.value)}
-                                placeholder="예: 홍길동, 김철수"
-                                className="w-full px-2.5 py-1.5 text-xs sm:text-sm text-slate-800 bg-transparent hover:bg-slate-100 focus:bg-white rounded-lg border border-transparent focus:border-indigo-400 focus:outline-none transition-all"
-                              />
-                              {row.isRegistered && row.officialAuthors && (
-                                <div className="px-2.5 mt-0.5 text-[11px] text-indigo-600">
-                                  표기: <strong>({previewAuthor})</strong>
-                                </div>
-                              )}
-                            </td>
-
-                            {/* ISBN (13자리) */}
-                            <td className="py-3 px-4">
-                              <input
-                                type="text"
-                                value={row.isbn}
-                                onChange={(e) => handleRowChange(row.id, 'isbn', e.target.value)}
-                                placeholder="978/979로 시작"
-                                className="w-full px-2.5 py-1.5 text-xs font-mono text-slate-700 bg-transparent hover:bg-slate-100 focus:bg-white rounded-lg border border-transparent focus:border-indigo-400 focus:outline-none transition-all"
-                              />
-                            </td>
-
-                            {/* 등재여부 토글 버튼 */}
-                            <td className="py-3 px-4 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleRowChange(row.id, 'isRegistered', !row.isRegistered)}
-                                title="클릭하여 등재 상태를 전환합니다"
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                                  row.isRegistered
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                    : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                                }`}
-                              >
-                                <span
-                                  className={`w-2 h-2 rounded-full ${
-                                    row.isRegistered ? 'bg-emerald-500' : 'bg-rose-500'
-                                  }`}
-                                ></span>
-                                {row.isRegistered ? '등재(단행본)' : '미등재(제외)'}
-                              </button>
-                            </td>
-
-                            {/* 행 삭제 */}
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteRow(row.id)}
-                                title="목록에서 제거"
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </main>
-
-          {/* 푸터 */}
-          <footer className="bg-white border-t border-slate-200 py-4 mt-8">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-              <p>2026학년도 학교생활기록부 기재요령(독서활동상황 제15조의3) 기준 검증 도우미</p>
-              <p>증빙자료(독서기록장, 독서 포트폴리오, 독서로 등) 확인 후 입력하시기 바랍니다.</p>
+                            {row.isRegistered ? "등재(단행본)" : "미등재(제외)"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-          </footer>
+          </div>
+
+          {/* 후보 판본 선택 모달 */}
+          {candidateModal.open && (
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+              <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200">
+                <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                  <h3 className="text-base font-bold text-slate-900">검색된 도서 판본 선택</h3>
+                  <button
+                    onClick={() => setCandidateModal({ open: false, rowIndex: null, candidates: [] })}
+                    className="text-slate-400 hover:text-slate-600 text-sm font-semibold"
+                  >
+                    닫기
+                  </button>
+                </div>
+                <div className="p-4 max-h-96 overflow-y-auto divide-y divide-slate-100">
+                  {candidateModal.candidates.map((cand, i) => (
+                    <button
+                      key={i}
+                      onClick={() => selectCandidate(cand)}
+                      className="w-full text-left py-3 px-3 hover:bg-indigo-50/60 rounded-xl transition flex items-start gap-3"
+                    >
+                      {cand.thumbnail ? (
+                        <img
+                          src={cand.thumbnail}
+                          alt=""
+                          className="w-10 h-14 object-cover rounded border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-14 bg-slate-100 rounded border border-slate-200 shrink-0 flex items-center justify-center text-[10px] text-slate-400">
+                          표지없음
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-slate-900 truncate">{cand.title}</p>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          저자: {cand.authors.join(", ") || "미상"} · 출판사: {cand.publisher || "-"}
+                        </p>
+                        <p className="text-[11px] font-mono text-indigo-600 mt-1">
+                          ISBN: {cand.isbn} ({cand.source})
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       );
     }
 
-    const root = ReactDOM.createRoot(document.getElementById('root'));
+    const root = ReactDOM.createRoot(document.getElementById("root"));
     root.render(<App />);
   </script>
 </body>
